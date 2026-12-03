@@ -1,11 +1,10 @@
 # Formatador App
 
-> **Status:** 🚧 Em desenvolvimento — este projeto ainda **não está pronto** para uso final/produção.  
-> Ele já funciona para vários fluxos simples, mas ainda está em fase de testes, ajustes de interface e correção de bugs.
+> Formatador local de textos, listas e snippets, disponível como app web e como aplicativo desktop para Windows com Electron.
 
 ## 🧩 Sobre
 
-O **Formatador App** é uma aplicação local feita com **Python + Flask + Bootstrap** para ajudar a formatar listas, textos, snippets e pequenos blocos de conteúdo rapidamente.
+O **Formatador App** é feito com **Python, Flask, Bootstrap e Electron**. Use a versão web no navegador ou instale a versão desktop no Windows.
 
 A ideia é jogar uma entrada meio bagunçada e sair com um resultado organizado, pronto para copiar, salvar ou reutilizar em ferramentas como Obsidian, Telegram, WhatsApp, scripts, arquivos `.md`, `.txt`, JSON etc.
 
@@ -13,18 +12,15 @@ A ideia é jogar uma entrada meio bagunçada e sair com um resultado organizado,
 
 ---
 
-## ⚠️ Aviso importante
+## 🖼️ Screenshots
 
-Este projeto **ainda não está finalizado**.
+### Versão web
 
-Use com atenção, principalmente porque:
+![Interface web do Formatador App](docs/screenshots/web.png)
 
-- algumas funções ainda estão sendo refinadas;
-- a interface ainda pode mudar bastante;
-- podem existir bugs em ações combinadas;
-- algumas validações ainda são simples;
-- o código ainda não passou por uma limpeza final;
-- não é recomendado para produção.
+### Versão desktop Electron
+
+![Interface desktop Electron do Formatador App](docs/screenshots/electron.png)
 
 ---
 
@@ -80,6 +76,7 @@ py_list = [
 - Repetir entrada
 - Opções para preservar espaços em branco
 - Opções para adicionar linhas em branco antes/depois
+- Controles de zoom na interface
 
 ### Múltiplas ações
 
@@ -164,9 +161,11 @@ em JSON válido:
 
 ---
 
-## 🖼️ Interface
+## 🧰 Interface
 
-A interface usa:
+As duas versões usam a mesma interface; no desktop, ela abre em uma janela Electron própria. O backend Flask roda localmente.
+
+A interface inclui:
 
 - Bootstrap 5 e Bootstrap Icons empacotados localmente
 - Layout claro e minimalista
@@ -183,7 +182,7 @@ A interface usa:
 ### 1. Baixe ou clone o projeto
 
 ```bash
-git clone https://github.com/SEU_USUARIO/formatador_app.git
+git clone https://github.com/annibalemarcos/formatador_app.git
 cd formatador_app
 ```
 
@@ -241,6 +240,8 @@ Dependendo da versão do projeto, o `requirements.txt` pode conter versões fixa
 ```text
 formatador_app/
 ├── app.py
+├── desktop/              # Janela Electron e configuração do instalador
+├── docs/screenshots/     # Capturas das versões web e desktop
 ├── requirements.txt
 ├── run.bat
 ├── run.ps1
@@ -256,34 +257,9 @@ formatador_app/
 
 ---
 
-## 🛠️ Roadmap
+## 🛠️ Estado do projeto
 
-Coisas que ainda precisam melhorar:
-
-- [ ] Revisar toda a interface
-- [ ] Corrigir bugs em ações combinadas
-- [ ] Melhorar validações
-- [ ] Criar testes automatizados
-- [ ] Melhorar o sistema de favoritos
-- [ ] Adicionar importação/exportação de favoritos
-- [ ] Melhorar tratamento de JSON
-- [ ] Separar melhor o código em módulos
-- [ ] Criar documentação visual
-- [ ] Preparar versão realmente estável
-
----
-
-## 🧪 Estado atual
-
-Este projeto está em fase de protótipo funcional.
-
-Ele já é útil para uso local, mas ainda está mais para:
-
-> “ferramenta pessoal em evolução”
-
-Do que para:
-
-> “produto final redondinho”.
+O app está em desenvolvimento e é voltado principalmente para uso local. A interface, as validações e as funções podem evoluir entre versões.
 
 ---
 
