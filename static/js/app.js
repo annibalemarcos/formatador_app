@@ -34,6 +34,8 @@ const saveMultiFavoriteBtn = document.querySelector('#saveMultiFavoriteBtn');
 const favoriteMultiDropdown = document.querySelector('#favoriteMultiDropdown');
 const useFavoriteMultiBtn = document.querySelector('#useFavoriteMultiBtn');
 const formatFavoriteMultiBtn = document.querySelector('#formatFavoriteMultiBtn');
+const zoomInBtn = document.querySelector('#zoomInBtn');
+const zoomOutBtn = document.querySelector('#zoomOutBtn');
 
 const FAVORITES_KEY = 'formatador_action_favorites_v1';
 const MULTI_FAVORITES_KEY = 'formatador_multi_action_favorites_v1';
@@ -51,7 +53,12 @@ function getActionLabel(value) {
 }
 
 function getFavoriteActions() {
-  return JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
+    return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function setFavoriteActions(values) {
@@ -59,7 +66,14 @@ function setFavoriteActions(values) {
 }
 
 function getFavoriteMultiActions() {
-  return JSON.parse(localStorage.getItem(MULTI_FAVORITES_KEY) || '[]');
+  try {
+    const value = JSON.parse(localStorage.getItem(MULTI_FAVORITES_KEY) || '[]');
+    return Array.isArray(value)
+      ? value.filter(item => item && typeof item.name === 'string' && Array.isArray(item.actions))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 function setFavoriteMultiActions(values) {
@@ -157,17 +171,21 @@ async function formatText() {
     payload.actions = multiActions;
   }
 
-  const response = await fetch('/api/format', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-
-  const data = await response.json();
-  outputText.value = data.output || '';
-  updateStats();
-  renderPreview();
-  notify(multiActions.length ? 'Múltiplas ações aplicadas. Combo bonito.' : 'Formatado. Agora o caos tem postura.');
+  try {
+    const response = await fetch('/api/format', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível formatar o texto.');
+    outputText.value = data.output || '';
+    updateStats();
+    renderPreview();
+    notify(multiActions.length ? 'Múltiplas ações aplicadas.' : 'Texto formatado.');
+  } catch (error) {
+    notify(error.message || 'Falha ao conectar com o app.');
+  }
 }
 
 function escapeHtml(value) {
@@ -201,16 +219,23 @@ async function exportResult() {
     return;
   }
   const filename = document.querySelector('#filename').value || 'formatado.md';
-  const response = await fetch('/api/export', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: outputText.value, filename })
-  });
-  const data = await response.json();
-  const box = document.querySelector('#exportBox');
-  if (data.ok) {
-    box.innerHTML = `<a class="link-success fw-semibold" href="${data.download_url}"><i class="bi bi-file-earmark-arrow-down me-1"></i>Baixar ${data.filename}</a>`;
-    notify('Arquivo gerado. Lisinho.');
+  try {
+    const response = await fetch('/api/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: outputText.value, filename })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível exportar o arquivo.');
+    const box = document.querySelector('#exportBox');
+    const link = document.createElement('a');
+    link.className = 'link-success fw-semibold';
+    link.href = data.download_url;
+    link.textContent = `Baixar ${data.filename}`;
+    box.replaceChildren(link);
+    notify('Arquivo exportado.');
+  } catch (error) {
+    notify(error.message || 'Falha ao conectar com o app.');
   }
 }
 
@@ -379,6 +404,20 @@ document.querySelectorAll('.preset').forEach(button => {
     formatText();
   });
 });
+
+let browserZoom = 1;
+function changeZoom(direction) {
+  const desktop = window.formatadorDesktop;
+  if (desktop) {
+    (direction > 0 ? desktop.zoomIn : desktop.zoomOut)();
+    return;
+  }
+  browserZoom = Math.min(2, Math.max(0.5, browserZoom + direction * 0.1));
+  document.documentElement.style.zoom = browserZoom;
+}
+
+zoomInBtn?.addEventListener('click', () => changeZoom(1));
+zoomOutBtn?.addEventListener('click', () => changeZoom(-1));
 
 fillMultiActionSelect();
 refreshFavoriteDropdowns();

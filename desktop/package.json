@@ -1,0 +1,47 @@
+{
+  "name": "formatador-app-desktop",
+  "version": "0.2.0",
+  "description": "Interface desktop do Formatador App",
+  "author": "Formatador App",
+  "repository": "https://github.com/annibalemarcos/formatador_app",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^42.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.formatador.app",
+    "productName": "Formatador App",
+    "directories": {
+      "output": "../release-electron"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist/FormatadorApp",
+        "to": "FormatadorApp",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "FormatadorApp-Electron-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

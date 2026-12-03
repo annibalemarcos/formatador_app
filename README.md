@@ -168,8 +168,7 @@ em JSON válido:
 
 A interface usa:
 
-- Bootstrap 5 via CDN
-- Bootstrap Icons
+- Bootstrap 5 e Bootstrap Icons empacotados localmente
 - Layout claro e minimalista
 - Cards com bordas arredondadas
 - Acordeões para organizar ações
@@ -220,6 +219,18 @@ As dependências principais são:
 ```txt
 Flask
 ```
+
+Os arquivos de estilo e scripts de interface são locais, então o app não precisa de internet para carregar a tela.
+
+## 🪟 App desktop para Windows
+
+A interface é HTML/CSS exibida em uma janela Electron. O servidor Flask continua rodando localmente como backend, sem abrir um navegador separado.
+
+Para gerar o instalador Electron, rode `build_electron.bat`. Ele cria o backend empacotado com PyInstaller e o instalador NSIS em `release-electron/`. É necessário Node.js/npm e o build deve ser feito no Windows para a arquitetura que será distribuída.
+
+O instalador desktop inclui o runtime Python e os arquivos da interface. As exportações ficam na pasta de dados do usuário (`%LOCALAPPDATA%\FormatadorApp\exports`) e permanecem após desinstalar o app.
+
+Para gerar somente a versão que abre no navegador, use `build_windows.bat` e compile `installer.iss` pelo Inno Setup. `requirements-build.txt` contém PyInstaller, separado das dependências para executar o app em modo de desenvolvimento.
 
 Dependendo da versão do projeto, o `requirements.txt` pode conter versões fixas.
 

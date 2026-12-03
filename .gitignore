@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+installer-output/
+release-electron/
+desktop/node_modules/
+*.spec
+exports/

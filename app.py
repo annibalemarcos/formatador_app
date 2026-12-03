@@ -1,19 +1,32 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
+import webbrowser
+from threading import Timer
 
 from flask import Flask, jsonify, render_template, request, send_file
+from werkzeug.utils import secure_filename
+from werkzeug.serving import make_server
 
-BASE_DIR = Path(__file__).resolve().parent
-EXPORT_DIR = BASE_DIR / "exports"
-EXPORT_DIR.mkdir(exist_ok=True)
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+if os.environ.get("FORMATADOR_DATA_DIR"):
+    DATA_DIR = Path(os.environ["FORMATADOR_DATA_DIR"]).expanduser()
+elif os.name == "nt":
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "FormatadorApp"
+else:
+    DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "formatador-app"
+EXPORT_DIR = DATA_DIR / "exports"
+EXPORT_DIR.mkdir(parents=True, exist_ok=True)
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(BASE_DIR / "templates"), static_folder=str(BASE_DIR / "static"))
 app.config["JSON_AS_ASCII"] = False
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
 
 def clean_lines(text: str) -> list[str]:
@@ -287,7 +300,7 @@ def processar():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5442, debug=True)
+    app.run(host="127.0.0.1", port=5442, debug=False)
 """
 
 
@@ -632,7 +645,7 @@ def repeat_input_text(text: str, count: int = 1, preserve_spaces: bool = False, 
 
 def apply_special_action(text: str, action: str, options: dict) -> str:
     """Aplica ações especiais que dependem dos campos do card Ações especiais."""
-    preserve_spaces = bool(options.get("preserve_spaces", False))
+    preserve_spaces = options.get("preserve_spaces") is True
     if action == "add_before":
         return add_before_each_item(text, options.get("add_before", ""), preserve_spaces=preserve_spaces)
     if action == "add_after":
@@ -645,20 +658,6 @@ def apply_special_action(text: str, action: str, options: dict) -> str:
         return repeat_input_text(text, options.get("repeat_count", 1), preserve_spaces=preserve_spaces)
     return text
 
-
-def apply_formatter_pipeline(text: str, actions: list[str], options: dict | None = None) -> str:
-    """Aplica múltiplas ações na ordem recebida."""
-    options = options or {}
-    output = text
-    special_actions = {"add_before", "add_after", "add_between", "replace_text", "repeat_input"}
-    for action in actions:
-        if action in special_actions:
-            output = apply_special_action(output, action, options)
-            continue
-        formatter = FORMATTERS.get(action)
-        if formatter:
-            output = formatter(output)
-    return output
 
 FORMATTERS: dict[str, Callable[[str], str]] = {
     "clean": remove_blank_lines,
@@ -712,40 +711,18 @@ FORMATTERS: dict[str, Callable[[str], str]] = {
 
 
 
-def add_before_each_item(text: str, prefix: str = "", preserve_spaces: bool = False, **kwargs) -> str:
-    """
-    Insere um texto antes de cada linha/item não vazio.
-    Exemplo: prefix="/fone" e linha "19999999999" -> "/fone 19999999999"
-    """
-    prefix = (prefix or "").strip()
-    if not prefix:
-        return text
-
-    output: list[str] = []
-    for line in _split_input_lines(text, preserve_spaces=preserve_spaces):
-        if line.strip():
-            output.append(f"{prefix} {line}")
-        else:
-            output.append("")
-    return "\n".join(output).strip()
-
-
-def apply_formatter_pipeline(text: str, actions: list[str], add_before: str = "") -> str:
-    """
-    Aplica múltiplas ações na ordem recebida.
-    A ação especial add_before usa o campo "Adicionar antes".
-    """
+def apply_formatter_pipeline(text: str, actions: list[str], options: dict | None = None) -> str:
+    """Aplica ações gerais e especiais na ordem escolhida pelo usuário."""
+    options = options or {}
     output = text
-
+    special_actions = {"add_before", "add_after", "add_between", "replace_text", "repeat_input"}
     for action in actions:
-        if action == "add_before":
-            output = add_before_each_item(output, add_before)
+        if action in special_actions:
+            output = apply_special_action(output, action, options)
             continue
-
         formatter = FORMATTERS.get(action)
         if formatter:
             output = formatter(output)
-
     return output
 
 
@@ -757,25 +734,49 @@ def index():
 @app.post("/api/format")
 def api_format():
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "error": "O corpo da solicitação precisa ser um objeto JSON."}), 400
+
     text = payload.get("text", "")
     mode = payload.get("mode", "clean")
     actions = payload.get("actions") or []
+    if not isinstance(text, str) or not isinstance(mode, str):
+        return jsonify({"ok": False, "error": "Texto e modo precisam ser textos."}), 400
+    if not isinstance(actions, list) or any(not isinstance(action, str) for action in actions):
+        return jsonify({"ok": False, "error": "A sequência de ações é inválida."}), 400
+    if len(actions) > 50:
+        return jsonify({"ok": False, "error": "A sequência pode ter no máximo 50 ações."}), 400
+    valid_actions = set(FORMATTERS) | {"add_before", "add_after", "add_between", "replace_text", "repeat_input"}
+    if any(action not in valid_actions for action in actions):
+        return jsonify({"ok": False, "error": "A sequência contém uma ação desconhecida."}), 400
+    if mode not in valid_actions:
+        return jsonify({"ok": False, "error": "A ação selecionada é inválida."}), 400
+
+    def bounded_int(key: str, default: int, minimum: int, maximum: int) -> int:
+        try:
+            return max(minimum, min(int(payload.get(key, default)), maximum))
+        except (TypeError, ValueError):
+            return default
+
+    def text_option(key: str) -> str:
+        value = payload.get(key, "")
+        return value if isinstance(value, str) else ""
 
     special_options = {
-        "add_before": payload.get("add_before", ""),
-        "add_after": payload.get("add_after", ""),
-        "add_between": payload.get("add_between", ""),
-        "replace_from": payload.get("replace_from", ""),
-        "replace_to": payload.get("replace_to", ""),
-        "repeat_count": payload.get("repeat_count", 1),
-        "blank_lines_before": bool(payload.get("blank_lines_before", False)),
-        "blank_lines_after": bool(payload.get("blank_lines_after", False)),
-        "blank_lines_before_count": int(payload.get("blank_lines_before_count", 3) or 3),
-        "blank_lines_after_count": int(payload.get("blank_lines_after_count", 3) or 3),
-        "preserve_spaces": bool(payload.get("preserve_spaces", False)),
+        "add_before": text_option("add_before"),
+        "add_after": text_option("add_after"),
+        "add_between": text_option("add_between"),
+        "replace_from": text_option("replace_from"),
+        "replace_to": text_option("replace_to"),
+        "repeat_count": bounded_int("repeat_count", 1, 1, 100),
+        "blank_lines_before": payload.get("blank_lines_before") is True,
+        "blank_lines_after": payload.get("blank_lines_after") is True,
+        "blank_lines_before_count": bounded_int("blank_lines_before_count", 3, 1, 30),
+        "blank_lines_after_count": bounded_int("blank_lines_after_count", 3, 1, 30),
+        "preserve_spaces": payload.get("preserve_spaces") is True,
     }
 
-    if isinstance(actions, list) and actions:
+    if actions:
         output = apply_formatter_pipeline(text, actions, special_options)
     else:
         special_actions = {"add_before", "add_after", "add_between", "replace_text", "repeat_input"}
@@ -799,9 +800,14 @@ def api_format():
 @app.post("/api/export")
 def api_export():
     payload = request.get_json(silent=True) or {}
-    content = payload.get("content", "").strip()
-    filename = payload.get("filename", "formatado.md").strip() or "formatado.md"
-    filename = re.sub(r"[^\w\-. ]+", "_", filename)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "error": "O corpo da solicitação precisa ser um objeto JSON."}), 400
+    content = payload.get("content", "")
+    filename = payload.get("filename", "formatado.md")
+    if not isinstance(content, str) or not isinstance(filename, str):
+        return jsonify({"ok": False, "error": "Conteúdo e nome do arquivo precisam ser textos."}), 400
+    content = content.strip()
+    filename = secure_filename(filename.strip()) or "formatado.md"
     if not filename.lower().endswith((".md", ".txt")):
         filename += ".md"
 
@@ -821,8 +827,19 @@ def download(filename: str):
 
 @app.get("/health")
 def health():
-    return jsonify({"ok": True, "app": "Formatador de Listas", "port": 5442})
+    return jsonify({"ok": True, "app": "Formatador de Listas", "port": int(request.environ.get("SERVER_PORT", 5442))})
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify({"ok": False, "error": "A solicitação excede o limite de 2 MB."}), 413
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5442, debug=True)
+    port = int(os.environ.get("FORMATADOR_PORT", "5442"))
+    server = make_server("127.0.0.1", port, app)
+    url = f"http://127.0.0.1:{server.server_port}"
+    print(f"FORMATADOR_READY={url}", flush=True)
+    if os.environ.get("FORMATADOR_OPEN_BROWSER", "1") == "1":
+        Timer(1.0, webbrowser.open, args=[url]).start()
+    server.serve_forever()

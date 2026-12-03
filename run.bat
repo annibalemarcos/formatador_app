@@ -7,11 +7,13 @@ echo ========================================
 if not exist .venv (
     echo Criando ambiente virtual...
     python -m venv .venv
+    if errorlevel 1 exit /b 1
+    call .venv\Scripts\activate
+    echo Instalando dependencias...
+    python -m pip install -r requirements.txt
+    if errorlevel 1 exit /b 1
+    call .venv\Scripts\deactivate
 )
-call .venv\Scripts\activate
-echo Instalando dependencias...
-pip install -r requirements.txt
 echo Abrindo app em http://127.0.0.1:5442
-start http://127.0.0.1:5442
-python app.py
+call .venv\Scripts\python.exe app.py
 pause
